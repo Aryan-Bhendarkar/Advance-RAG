@@ -1,0 +1,175 @@
+document.addEventListener('DOMContentLoaded', () => {
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const uploadStatus = document.getElementById('upload-status');
+    const sourceList = document.getElementById('source-list');
+    
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('chat-input');
+    const chatBox = document.getElementById('chat-box');
+    const sendBtn = document.getElementById('send-btn');
+
+    let currentCollectionName = null;
+
+    // Drag and Drop functionality
+    dropZone.addEventListener('click', () => fileInput.click());
+
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+    });
+
+    dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('dragover');
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length) {
+            handleFileUpload(e.dataTransfer.files[0]);
+        }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length) {
+            handleFileUpload(e.target.files[0]);
+        }
+    });
+
+    async function handleFileUpload(file) {
+        if (file.type !== 'application/pdf') {
+            setStatus('Please upload a PDF file.', 'error');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        setStatus('Uploading and indexing document...', 'loading');
+
+        try {
+            const response = await fetch('/api/upload', {
+                method: 'POST',
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                setStatus('Document processed successfully!', 'success');
+                currentCollectionName = data.collectionName;
+                
+                // Enable chat
+                chatInput.disabled = false;
+                sendBtn.disabled = false;
+                chatInput.placeholder = 'Ask a question about ' + file.name + '...';
+                
+                // Add to source list
+                sourceList.innerHTML = `
+                    <div class="source-item">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                        <span>${file.name}</span>
+                    </div>
+                `;
+
+                // Add system message
+                addMessage(`I've finished reading "${file.name}". What would you like to know?`, 'system');
+            } else {
+                setStatus(data.error || 'Upload failed.', 'error');
+            }
+        } catch (error) {
+            console.error('Upload Error:', error);
+            setStatus('An error occurred during upload.', 'error');
+        }
+    }
+
+    function setStatus(message, type) {
+        uploadStatus.textContent = message;
+        uploadStatus.className = `status-message ${type}`;
+    }
+
+    // Chat functionality
+    chatForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const query = chatInput.value.trim();
+        if (!query || !currentCollectionName) return;
+
+        addMessage(query, 'user');
+        chatInput.value = '';
+        
+        const loadingIndicator = showTypingIndicator();
+
+        try {
+            const response = await fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query, collectionName: currentCollectionName })
+            });
+
+            const data = await response.json();
+            
+            chatBox.removeChild(loadingIndicator);
+
+            if (response.ok) {
+                addMessage(data.answer, 'ai', data.sources);
+            } else {
+                addMessage('Sorry, I encountered an error: ' + data.error, 'system');
+            }
+        } catch (error) {
+            chatBox.removeChild(loadingIndicator);
+            addMessage('Network error occurred.', 'system');
+        }
+    });
+
+    function addMessage(text, sender, sources = null) {
+        const msgDiv = document.createElement('div');
+        msgDiv.className = `message ${sender}`;
+
+        let contentHtml = `<div class="message-content">${formatText(text)}</div>`;
+
+        if (sources && sources.length > 0) {
+            let sourcesHtml = '<div class="message-sources"><details><summary>View Sources</summary><ul>';
+            const uniquePages = new Set();
+            sources.forEach(src => {
+                const pageInfo = src.page ? `Page ${src.page}` : 'Unknown Page';
+                if(!uniquePages.has(pageInfo)) {
+                    sourcesHtml += `<li>${pageInfo}</li>`;
+                    uniquePages.add(pageInfo);
+                }
+            });
+            sourcesHtml += '</ul></details></div>';
+            contentHtml += sourcesHtml;
+        }
+
+        msgDiv.innerHTML = contentHtml;
+        chatBox.appendChild(msgDiv);
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function showTypingIndicator() {
+        const indicator = document.createElement('div');
+        indicator.className = 'message ai';
+        indicator.innerHTML = `
+            <div class="typing-indicator">
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+            </div>
+        `;
+        chatBox.appendChild(indicator);
+        chatBox.scrollTop = chatBox.scrollHeight;
+        return indicator;
+    }
+
+    function formatText(text) {
+        if (typeof marked !== 'undefined') {
+            return marked.parse(text);
+        }
+        // Fallback if marked fails to load
+        return text
+            .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+            .replace(/\n/g, '<br/>');
+    }
+});
