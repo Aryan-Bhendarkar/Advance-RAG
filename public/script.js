@@ -47,6 +47,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const formData = new FormData();
         formData.append('file', file);
+        if (currentCollectionName) {
+            formData.append('collectionName', currentCollectionName);
+        }
 
         setStatus('Uploading and indexing document...', 'loading');
 
@@ -60,23 +63,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (response.ok) {
                 setStatus('Document processed successfully!', 'success');
+                
+                const isFirstUpload = !currentCollectionName;
                 currentCollectionName = data.collectionName;
                 
                 // Enable chat
                 chatInput.disabled = false;
                 sendBtn.disabled = false;
-                chatInput.placeholder = 'Ask a question about ' + file.name + '...';
+                chatInput.placeholder = 'Ask a question about your documents...';
                 
-                // Clear initial welcome message
-                chatBox.innerHTML = '';
+                // Clear initial welcome message only on first upload
+                if (isFirstUpload) {
+                    chatBox.innerHTML = '';
+                }
 
-                // Add to source list
-                sourceList.innerHTML = `
+                // Add to source list (append instead of replace)
+                const sourceItemHtml = `
                     <div class="source-item">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
                         <span>${file.name}</span>
                     </div>
                 `;
+                sourceList.innerHTML += sourceItemHtml;
 
                 // Show study guide button
                 if(btnStudyGuide) btnStudyGuide.style.display = 'block';
@@ -172,16 +180,32 @@ document.addEventListener('DOMContentLoaded', () => {
         let contentHtml = `<div class="message-content">${formatText(text)}</div>`;
 
         if (sources && sources.length > 0) {
-            let sourcesHtml = '<div class="message-sources"><details><summary>View Sources</summary><ul>';
+            // Add tooltips to citations in text
+            contentHtml = contentHtml.replace(/\[Page (\d+)\]/g, (match, p1) => {
+                const sourceInfo = sources.find(s => s.page == p1);
+                const tooltipText = sourceInfo ? sourceInfo.content.replace(/"/g, '&quot;') : 'Source context';
+                return `<span class="citation-pill" title="${tooltipText}" style="background: rgba(99,102,241,0.2); color: #818cf8; padding: 2px 6px; border-radius: 4px; font-size: 0.85em; cursor: help;">[Page ${p1}]</span>`;
+            });
+
+            let sourcesHtml = '<div class="message-sources-title" style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 16px; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Sources</div><div class="message-sources-cards" style="display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px;">';
             const uniquePages = new Set();
             sources.forEach(src => {
-                const pageInfo = src.page ? `Page ${src.page}` : 'Unknown Page';
-                if(!uniquePages.has(pageInfo)) {
-                    sourcesHtml += `<li>${pageInfo}</li>`;
-                    uniquePages.add(pageInfo);
+                const pageNum = src.page ? src.page : 'Unknown';
+                if(!uniquePages.has(pageNum)) {
+                    // Extract a small snippet
+                    const snippet = src.content.substring(0, 80).replace(/"/g, '&quot;') + '...';
+                    sourcesHtml += `
+                    <div class="source-card" title="${src.content.replace(/"/g, '&quot;')}" style="flex: 0 0 auto; background: rgba(255,255,255,0.03); border: 1px solid var(--panel-border); border-radius: 8px; padding: 12px; width: 180px; cursor: help; transition: all 0.2s;">
+                        <div style="font-weight: 600; color: var(--accent-color); font-size: 0.8rem; margin-bottom: 6px; display: flex; align-items: center; gap: 4px;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                            Page ${pageNum}
+                        </div>
+                        <div style="font-size: 0.75rem; color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.4;">${snippet}</div>
+                    </div>`;
+                    uniquePages.add(pageNum);
                 }
             });
-            sourcesHtml += '</ul></details></div>';
+            sourcesHtml += '</div>';
             contentHtml += sourcesHtml;
         }
 

@@ -60,7 +60,10 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
             model: "embed-english-v3.0",
         });
 
-        const collectionName = `collection_${uuidv4().replace(/-/g, '_')}`;
+        let collectionName = req.body.collectionName;
+        if (!collectionName || collectionName === 'null') {
+            collectionName = `collection_${uuidv4().replace(/-/g, '_')}`;
+        }
 
         await QdrantVectorStore.fromDocuments(chunkedDocs, embeddings, {
             url: qdrantUrl,
