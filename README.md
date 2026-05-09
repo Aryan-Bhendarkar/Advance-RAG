@@ -1,3 +1,12 @@
+---
+title: NotebookLM Clone
+emoji: 📓
+colorFrom: indigo
+colorTo: purple
+sdk: docker
+pinned: false
+---
+
 # 📓 Google NotebookLM Clone
 
 A full-stack RAG (Retrieval-Augmented Generation) application inspired by Google's NotebookLM. This application allows users to upload multiple PDF documents, intelligently chunks and embeds the text into a vector database, and provides a conversational interface to ask questions. Every answer is strictly grounded in the provided documents and includes inline citations and source previews.
