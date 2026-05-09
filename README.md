@@ -1,60 +1,75 @@
-# NotebookLM Clone - RAG Application
+# 📓 Google NotebookLM Clone
 
-A full-stack Retrieval-Augmented Generation (RAG) application that allows users to upload a PDF document and have a conversation with it, drawing answers exclusively from the document's content.
+A full-stack RAG (Retrieval-Augmented Generation) application inspired by Google's NotebookLM. This application allows users to upload multiple PDF documents, intelligently chunks and embeds the text into a vector database, and provides a conversational interface to ask questions. Every answer is strictly grounded in the provided documents and includes inline citations and source previews.
 
-## Features
-- **Document Ingestion:** Upload any PDF document via a premium drag-and-drop web interface.
-- **Chunking Strategy:** Implements `RecursiveCharacterTextSplitter` to intelligently chunk documents while maintaining contextual boundaries (paragraphs, sentences).
-- **Vector Database:** Uses **Qdrant** for storing and retrieving high-dimensional embeddings.
-- **LLM Integration:** Utilizes OpenAI's `text-embedding-3-small` for embeddings and `gpt-4o-mini` for response generation.
-- **Grounded Responses:** The LLM is strictly prompted to answer only based on retrieved context.
-- **Beautiful UI:** A visually stunning, responsive interface built with vanilla HTML/CSS/JS using glassmorphism and modern design aesthetics.
+## ✨ Features
 
-## Prerequisites
-- Node.js (v18+)
-- Docker (for running Qdrant locally)
-- OpenAI API Key
+- **Multi-Document Support**: Upload multiple PDFs in the same session. The system aggregates them into a single knowledge base so you can cross-reference information seamlessly.
+- **Strict Grounding & Hallucination Prevention**: Powered by Cohere's `command-r-plus` model, answers are generated *strictly* using the uploaded context. If the answer isn't in the text, the AI will honestly say so.
+- **Smart Inline Citations**: AI responses include `[Page X]` tags that are automatically converted into beautiful UI pills. Hovering over a citation displays a native tooltip with the exact raw text snippet used by the AI.
+- **Source Preview Cards**: Every answer generates visually appealing "Source Cards" at the bottom of the message, showing exactly which pages were referenced along with a 3-line preview of the text.
+- **Dynamic Follow-Up Questions**: After every response, the AI dynamically suggests 3 logical follow-up questions tailored to the current conversation, displayed as clickable capsule buttons.
+- **Instant Study Guide Generator**: One-click generation of a comprehensive Briefing Document, including an Executive Summary, Key Concepts, and FAQs.
+- **Stunning UI/UX**: Built with a sleek, dark-mode glassmorphism design featuring Markdown parsing (`marked.js`) and syntax highlighting (`highlight.js`) for beautifully formatted code blocks.
 
-## Setup & Running Locally
+## 🛠️ Tech Stack
 
-1. **Install Dependencies:**
+- **Frontend**: HTML5, CSS3, JavaScript (Vanilla)
+- **Backend**: Node.js, Express.js
+- **Orchestration**: LangChain (`@langchain/community`, `@langchain/cohere`, `@langchain/qdrant`, `@langchain/core`, `@langchain/textsplitters`)
+- **LLM / Embeddings**: Cohere (`embed-english-v3.0` for embeddings, `command-r-plus-08-2024` for chat/generation)
+- **Vector Database**: Qdrant (via Docker)
+- **Document Processing**: `pdf-parse`, `multer`
+
+## 🚀 Getting Started
+
+### Prerequisites
+- [Node.js](https://nodejs.org/) (v18 or higher)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+- A free [Cohere API Key](https://cohere.com/)
+
+### Installation
+
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/AbhijeetPatil2005/Notebook_LLM_RAG.git
+   cd Notebook_LLM_RAG
+   ```
+
+2. **Install dependencies:**
    ```bash
    npm install
    ```
 
-2. **Environment Variables:**
-   Open the `.env` file and insert your actual `OPENAI_API_KEY`.
+3. **Set up Environment Variables:**
+   Create a `.env` file in the root directory and add your Cohere API key:
    ```env
    PORT=3000
-   OPENAI_API_KEY=your_openai_api_key_here
+   COHERE_API_KEY=your_cohere_api_key_here
    QDRANT_URL=http://localhost:6333
    ```
 
-3. **Start Qdrant Vector Database:**
-   Ensure Docker is running, then execute:
+4. **Start Qdrant Vector Database:**
+   Ensure Docker is running, then spin up the Qdrant container:
    ```bash
    docker-compose up -d
    ```
 
-4. **Start the Node.js Server:**
+5. **Start the Application:**
    ```bash
-   npm start
+   node server.js
    ```
-   *(If you haven't added a start script, run `node server.js`)*
 
-5. **Open the App:**
-   Navigate to [http://localhost:3000](http://localhost:3000) in your browser.
+6. **Open the App:**
+   Navigate to `http://localhost:3000` in your web browser.
 
-## Architecture Pipeline
-1. **Ingestion:** Uploaded PDF is temporarily saved using `multer`.
-2. **Parsing:** `PDFLoader` reads and extracts text.
-3. **Chunking:** `RecursiveCharacterTextSplitter` creates overlapping chunks (size 1000, overlap 200) to ensure context isn't lost.
-4. **Embedding & Storage:** Chunks are embedded using OpenAI and stored in a dynamically created Qdrant collection.
-5. **Retrieval:** User queries are embedded and compared against the vector store using cosine similarity (top `k=4` chunks retrieved).
-6. **Generation:** Chunks are formatted into a prompt, and `gpt-4o-mini` generates a grounded response.
+## 📖 How to Use
 
-## Deployment Note
-To deploy this project:
-1. Deploy the backend to a service like Render or Heroku.
-2. Spin up a free Qdrant Cloud cluster instead of using local Docker, and update the `QDRANT_URL` and add `QDRANT_API_KEY` (if needed) in your `.env`.
-3. Provide the frontend URL to your users.
+1. **Upload Documents**: Drag and drop a PDF into the left sidebar. You can upload multiple PDFs consecutively.
+2. **Explore Suggestions**: Click on the auto-generated suggested questions to instantly start exploring your documents.
+3. **Chat**: Ask natural language questions in the chat box. 
+4. **View Sources**: Scroll to the bottom of any AI response to see the Source Cards, or hover over the purple `[Page X]` pills to read the raw extracted text.
+5. **Generate Study Guide**: Click the "Generate Study Guide" button in the sidebar to get a full markdown summary of your uploads.
+
+## 🤝 Acknowledgments
+Built to satisfy the requirements for **Assignment 03 — Google NotebookLM RAG**.
