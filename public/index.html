@@ -26,6 +26,9 @@
                 <div id="source-list" class="source-list">
                     <!-- Uploaded sources will appear here -->
                 </div>
+                <button id="btn-study-guide" class="btn-action" style="display: none; margin-top: 15px; width: 100%; padding: 12px; background: rgba(99,102,241,0.2); border: 1px solid var(--accent-color); border-radius: 8px; color: var(--text-primary); cursor: pointer; transition: all 0.2s;">
+                    Generate Study Guide
+                </button>
             </div>
         </aside>
 
@@ -45,6 +48,7 @@
             </div>
 
             <div class="chat-input-container">
+                <div id="suggested-questions" style="display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;"></div>
                 <form id="chat-form">
                     <input type="text" id="chat-input" placeholder="Ask a question about your document..." disabled />
                     <button type="submit" id="send-btn" disabled>

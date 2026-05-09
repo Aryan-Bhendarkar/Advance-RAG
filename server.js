@@ -71,7 +71,20 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
 
         fs.unlinkSync(filePath);
 
-        res.json({ success: true, collectionName, message: "Document successfully processed and indexed." });
+        // Generate Suggested Questions
+        let suggestedQuestions = [];
+        try {
+            const previewText = chunkedDocs.slice(0, 3).map(d => d.pageContent).join('\n\n');
+            const questionPrompt = `Based on the following document excerpt, suggest exactly 3 interesting questions the user could ask to learn more about the topic. Return ONLY a valid JSON array of 3 strings. Example: ["What is the main topic?", "How does it work?", "What are the benefits?"]\n\nEXCERPT:\n${previewText}`;
+            
+            const qResponse = await llm.invoke([new HumanMessage(questionPrompt)]);
+            const text = qResponse.content.replace(/```json/g, '').replace(/```/g, '').trim();
+            suggestedQuestions = JSON.parse(text);
+        } catch (e) {
+            console.error("Error generating suggested questions:", e);
+        }
+
+        res.json({ success: true, collectionName, suggestedQuestions, message: "Document successfully processed and indexed." });
     } catch (error) {
         console.error("Error during upload/indexing:", error);
         res.status(500).json({ error: error.message });
@@ -126,8 +139,20 @@ ${contextText}
 
         const response = await llm.invoke(messages);
 
+        // Generate dynamic follow-up questions
+        let suggestedQuestions = [];
+        try {
+            const followupPrompt = `The user asked: "${query}". Based on this topic, suggest 3 logical follow-up questions the user could ask next to dive deeper. Return ONLY a valid JSON array of 3 strings. Example: ["What about X?", "How does Y work?", "Can you explain Z?"]`;
+            const qResponse = await llm.invoke([new HumanMessage(followupPrompt)]);
+            const text = qResponse.content.replace(/```json/g, '').replace(/```/g, '').trim();
+            suggestedQuestions = JSON.parse(text);
+        } catch(e) {
+            console.error("Error generating follow-ups:", e);
+        }
+
         res.json({
             answer: response.content,
+            suggestedQuestions: suggestedQuestions,
             sources: retrievedChunks.map(chunk => ({
                 page: chunk.metadata.loc?.pageNumber,
                 content: chunk.pageContent
@@ -136,6 +161,37 @@ ${contextText}
 
     } catch (error) {
         console.error("Error during chat retrieval/generation:", error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/summary', async (req, res) => {
+    try {
+        const { collectionName } = req.body;
+        if (!collectionName) return res.status(400).json({ error: 'collectionName is required' });
+
+        const embeddings = new CohereEmbeddings({ apiKey: process.env.COHERE_API_KEY, model: "embed-english-v3.0" });
+        const vectorStore = await QdrantVectorStore.fromExistingCollection(embeddings, { url: qdrantUrl, collectionName });
+        
+        const retriever = vectorStore.asRetriever({ k: 8 });
+        const retrievedChunks = await retriever.invoke("What is the main topic, summary, and key points of this document?");
+        
+        const contextText = retrievedChunks.map(chunk => chunk.pageContent).join('\n\n');
+        
+        const systemPrompt = `You are an AI generating a comprehensive Study Guide / Briefing Document based on the provided context. Format the output elegantly in Markdown. Include:
+1. **Executive Summary**: A high-level overview.
+2. **Key Concepts & Definitions**: Bullet points of important terms.
+3. **FAQ**: 3 common questions and answers.
+Do not mention that you are an AI or using context. Just generate the guide.
+
+--- CONTEXT ---
+${contextText}
+----------------`;
+
+        const response = await llm.invoke([new SystemMessage(systemPrompt), new HumanMessage("Generate the study guide.")]);
+        res.json({ summary: response.content });
+    } catch (error) {
+        console.error("Error generating summary:", error);
         res.status(500).json({ error: error.message });
     }
 });

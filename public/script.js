@@ -8,6 +8,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const chatInput = document.getElementById('chat-input');
     const chatBox = document.getElementById('chat-box');
     const sendBtn = document.getElementById('send-btn');
+    const btnStudyGuide = document.getElementById('btn-study-guide');
+    const suggestedQuestionsDiv = document.getElementById('suggested-questions');
 
     let currentCollectionName = null;
 
@@ -76,6 +78,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                 `;
 
+                // Show study guide button
+                if(btnStudyGuide) btnStudyGuide.style.display = 'block';
+
+                // Add suggested questions
+                renderSuggestedQuestions(data.suggestedQuestions);
+
                 // Add system message
                 addMessage(`I've finished reading "${file.name}". What would you like to know?`, 'system');
             } else {
@@ -117,6 +125,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (response.ok) {
                 addMessage(data.answer, 'ai', data.sources);
+                renderSuggestedQuestions(data.suggestedQuestions);
             } else {
                 addMessage('Sorry, I encountered an error: ' + data.error, 'system');
             }
@@ -125,6 +134,36 @@ document.addEventListener('DOMContentLoaded', () => {
             addMessage('Network error occurred.', 'system');
         }
     });
+
+    if (btnStudyGuide) {
+        btnStudyGuide.addEventListener('click', async () => {
+            if (!currentCollectionName) return;
+            addMessage("Generate a study guide for this document.", 'user');
+            suggestedQuestionsDiv.innerHTML = '';
+            
+            const loadingIndicator = showTypingIndicator();
+
+            try {
+                const response = await fetch('/api/summary', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ collectionName: currentCollectionName })
+                });
+
+                const data = await response.json();
+                chatBox.removeChild(loadingIndicator);
+
+                if (response.ok) {
+                    addMessage(data.summary, 'ai');
+                } else {
+                    addMessage('Sorry, I encountered an error generating the summary.', 'system');
+                }
+            } catch (error) {
+                chatBox.removeChild(loadingIndicator);
+                addMessage('Network error occurred.', 'system');
+            }
+        });
+    }
 
     function addMessage(text, sender, sources = null) {
         const msgDiv = document.createElement('div');
@@ -183,5 +222,24 @@ document.addEventListener('DOMContentLoaded', () => {
         return text
             .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
             .replace(/\n/g, '<br/>');
+    }
+
+    function renderSuggestedQuestions(questions) {
+        suggestedQuestionsDiv.innerHTML = '';
+        if (questions && questions.length > 0) {
+            questions.forEach(q => {
+                const btn = document.createElement('button');
+                btn.textContent = q;
+                btn.style.cssText = "background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); border-radius: 20px; padding: 6px 12px; color: var(--text-primary); cursor: pointer; font-size: 0.85rem;";
+                btn.onmouseover = () => btn.style.background = 'rgba(99,102,241,0.3)';
+                btn.onmouseout = () => btn.style.background = 'rgba(255,255,255,0.1)';
+                btn.onclick = () => {
+                    chatInput.value = q;
+                    chatForm.dispatchEvent(new Event('submit'));
+                    suggestedQuestionsDiv.innerHTML = ''; 
+                };
+                suggestedQuestionsDiv.appendChild(btn);
+            });
+        }
     }
 });
