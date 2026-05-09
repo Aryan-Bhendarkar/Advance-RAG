@@ -65,6 +65,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 sendBtn.disabled = false;
                 chatInput.placeholder = 'Ask a question about ' + file.name + '...';
                 
+                // Clear initial welcome message
+                chatBox.innerHTML = '';
+
                 // Add to source list
                 sourceList.innerHTML = `
                     <div class="source-item">
@@ -165,6 +168,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function formatText(text) {
         if (typeof marked !== 'undefined') {
+            if (typeof hljs !== 'undefined') {
+                marked.setOptions({
+                    highlight: function(code, lang) {
+                        const language = hljs.getLanguage(lang) ? lang : 'plaintext';
+                        return hljs.highlight(code, { language }).value;
+                    },
+                    langPrefix: 'hljs language-'
+                });
+            }
             return marked.parse(text);
         }
         // Fallback if marked fails to load
