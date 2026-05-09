@@ -65,10 +65,15 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
             collectionName = `collection_${uuidv4().replace(/-/g, '_')}`;
         }
 
-        await QdrantVectorStore.fromDocuments(chunkedDocs, embeddings, {
+        const qdrantConfig = {
             url: qdrantUrl,
             collectionName: collectionName,
-        });
+        };
+        if (process.env.QDRANT_API_KEY) {
+            qdrantConfig.apiKey = process.env.QDRANT_API_KEY;
+        }
+
+        await QdrantVectorStore.fromDocuments(chunkedDocs, embeddings, qdrantConfig);
 
         console.log(`Successfully indexed into Qdrant collection: ${collectionName}`);
 
@@ -107,10 +112,15 @@ app.post('/api/chat', async (req, res) => {
             model: "embed-english-v3.0",
         });
 
-        const vectorStore = await QdrantVectorStore.fromExistingCollection(embeddings, {
+        const qdrantConfig = {
             url: qdrantUrl,
             collectionName: collectionName,
-        });
+        };
+        if (process.env.QDRANT_API_KEY) {
+            qdrantConfig.apiKey = process.env.QDRANT_API_KEY;
+        }
+
+        const vectorStore = await QdrantVectorStore.fromExistingCollection(embeddings, qdrantConfig);
 
         const retriever = vectorStore.asRetriever({
             k: 4
@@ -174,7 +184,11 @@ app.post('/api/summary', async (req, res) => {
         if (!collectionName) return res.status(400).json({ error: 'collectionName is required' });
 
         const embeddings = new CohereEmbeddings({ apiKey: process.env.COHERE_API_KEY, model: "embed-english-v3.0" });
-        const vectorStore = await QdrantVectorStore.fromExistingCollection(embeddings, { url: qdrantUrl, collectionName });
+        
+        const qdrantConfig = { url: qdrantUrl, collectionName };
+        if (process.env.QDRANT_API_KEY) qdrantConfig.apiKey = process.env.QDRANT_API_KEY;
+        
+        const vectorStore = await QdrantVectorStore.fromExistingCollection(embeddings, qdrantConfig);
         
         const retriever = vectorStore.asRetriever({ k: 8 });
         const retrievedChunks = await retriever.invoke("What is the main topic, summary, and key points of this document?");
