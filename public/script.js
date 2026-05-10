@@ -10,6 +10,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const sendBtn = document.getElementById('send-btn');
     const btnStudyGuide = document.getElementById('btn-study-guide');
     const suggestedQuestionsDiv = document.getElementById('suggested-questions');
+    
+    const urlForm = document.getElementById('url-form');
+    const urlInput = document.getElementById('url-input');
 
     let currentCollectionName = null;
 
@@ -40,8 +43,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     async function handleFileUpload(file) {
-        if (file.type !== 'application/pdf') {
-            setStatus('Please upload a PDF file.', 'error');
+        if (file.type !== 'application/pdf' && file.type !== 'text/csv' && !file.name.endsWith('.csv')) {
+            setStatus('Please upload a PDF or CSV file.', 'error');
             return;
         }
 
@@ -106,6 +109,57 @@ document.addEventListener('DOMContentLoaded', () => {
     function setStatus(message, type) {
         uploadStatus.textContent = message;
         uploadStatus.className = `status-message ${type}`;
+    }
+
+    if (urlForm) {
+        urlForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const url = urlInput.value.trim();
+            if (!url) return;
+
+            urlInput.value = '';
+            setStatus('Fetching and indexing URL...', 'loading');
+
+            try {
+                const response = await fetch('/api/upload-url', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url, collectionName: currentCollectionName })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    setStatus('Webpage processed successfully!', 'success');
+                    
+                    const isFirstUpload = !currentCollectionName;
+                    currentCollectionName = data.collectionName;
+                    
+                    chatInput.disabled = false;
+                    sendBtn.disabled = false;
+                    chatInput.placeholder = 'Ask a question about your sources...';
+                    
+                    if (isFirstUpload) chatBox.innerHTML = '';
+
+                    const sourceItemHtml = `
+                        <div class="source-item">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px;">${url}</span>
+                        </div>
+                    `;
+                    sourceList.innerHTML += sourceItemHtml;
+
+                    if(btnStudyGuide) btnStudyGuide.style.display = 'block';
+                    renderSuggestedQuestions(data.suggestedQuestions);
+                    addMessage(`I've finished reading "${url}". What would you like to know?`, 'system');
+                } else {
+                    setStatus(data.error || 'Upload failed.', 'error');
+                }
+            } catch (error) {
+                console.error('Upload Error:', error);
+                setStatus('An error occurred during URL upload.', 'error');
+            }
+        });
     }
 
     // Chat functionality

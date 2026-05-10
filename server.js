@@ -8,6 +8,8 @@ import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 
 import { PDFLoader } from "@langchain/community/document_loaders/fs/pdf";
+import { CSVLoader } from "@langchain/community/document_loaders/fs/csv";
+import { CheerioWebBaseLoader } from "@langchain/community/document_loaders/web/cheerio";
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import { CohereEmbeddings, ChatCohere } from "@langchain/cohere";
 import { QdrantVectorStore } from "@langchain/qdrant";
@@ -43,9 +45,19 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
         }
 
         const filePath = req.file.path;
-        console.log(`Processing file: ${filePath}`);
+        const fileExt = path.extname(req.file.originalname).toLowerCase();
+        console.log(`Processing file: ${filePath} with extension: ${fileExt}`);
 
-        const loader = new PDFLoader(filePath);
+        let loader;
+        if (fileExt === '.csv') {
+            loader = new CSVLoader(filePath);
+        } else if (fileExt === '.pdf') {
+            loader = new PDFLoader(filePath);
+        } else {
+            fs.unlinkSync(filePath);
+            return res.status(400).json({ error: 'Unsupported file type. Only PDF and CSV are allowed.' });
+        }
+
         const docs = await loader.load();
 
         const textSplitter = new RecursiveCharacterTextSplitter({
@@ -95,6 +107,65 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
         res.json({ success: true, collectionName, suggestedQuestions, message: "Document successfully processed and indexed." });
     } catch (error) {
         console.error("Error during upload/indexing:", error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/upload-url', async (req, res) => {
+    try {
+        const { url, collectionName: existingCollectionName } = req.body;
+        if (!url) {
+            return res.status(400).json({ error: 'URL is required' });
+        }
+
+        console.log(`Processing URL: ${url}`);
+        const loader = new CheerioWebBaseLoader(url);
+        const docs = await loader.load();
+
+        const textSplitter = new RecursiveCharacterTextSplitter({
+            chunkSize: 1000,
+            chunkOverlap: 200,
+        });
+        const chunkedDocs = await textSplitter.splitDocuments(docs);
+        console.log(`Chunked URL into ${chunkedDocs.length} chunks`);
+
+        const embeddings = new CohereEmbeddings({
+            apiKey: process.env.COHERE_API_KEY,
+            model: "embed-english-v3.0",
+        });
+
+        let collectionName = existingCollectionName;
+        if (!collectionName || collectionName === 'null') {
+            collectionName = `collection_${uuidv4().replace(/-/g, '_')}`;
+        }
+
+        const qdrantConfig = {
+            url: qdrantUrl,
+            collectionName: collectionName,
+        };
+        if (process.env.QDRANT_API_KEY) {
+            qdrantConfig.apiKey = process.env.QDRANT_API_KEY;
+        }
+
+        await QdrantVectorStore.fromDocuments(chunkedDocs, embeddings, qdrantConfig);
+        console.log(`Successfully indexed URL into Qdrant collection: ${collectionName}`);
+
+        // Generate Suggested Questions
+        let suggestedQuestions = [];
+        try {
+            const previewText = chunkedDocs.slice(0, 3).map(d => d.pageContent).join('\n\n');
+            const questionPrompt = `Based on the following document excerpt, suggest exactly 3 interesting questions the user could ask to learn more about the topic. Return ONLY a valid JSON array of 3 strings. Example: ["What is the main topic?", "How does it work?", "What are the benefits?"]\n\nEXCERPT:\n${previewText}`;
+            
+            const qResponse = await llm.invoke([new HumanMessage(questionPrompt)]);
+            const text = qResponse.content.replace(/```json/g, '').replace(/```/g, '').trim();
+            suggestedQuestions = JSON.parse(text);
+        } catch (e) {
+            console.error("Error generating suggested questions:", e);
+        }
+
+        res.json({ success: true, collectionName, suggestedQuestions, message: "URL successfully processed and indexed." });
+    } catch (error) {
+        console.error("Error during URL upload/indexing:", error);
         res.status(500).json({ error: error.message });
     }
 });

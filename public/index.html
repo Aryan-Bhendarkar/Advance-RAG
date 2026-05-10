@@ -19,8 +19,15 @@
             <div class="upload-section">
                 <h3>Sources</h3>
                 <div id="drop-zone" class="drop-zone">
-                    <p>Click or drag PDF here to upload</p>
-                    <input type="file" id="file-input" accept=".pdf" hidden />
+                    <p>Click or drag PDF / CSV here</p>
+                    <input type="file" id="file-input" accept=".pdf,.csv" hidden />
+                </div>
+                <div class="url-upload" style="margin-top: 15px;">
+                    <p style="font-size: 0.75rem; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 8px;">Or Add Web Link:</p>
+                    <form id="url-form" style="display: flex; gap: 8px;">
+                        <input type="url" id="url-input" placeholder="https://example.com" required style="flex: 1; padding: 8px; border-radius: 6px; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: var(--text-primary); font-size: 0.85rem; outline: none;">
+                        <button type="submit" style="background: var(--accent-color); color: white; border: none; border-radius: 6px; padding: 0 12px; cursor: pointer; font-size: 0.85rem;">Add</button>
+                    </form>
                 </div>
                 <div id="upload-status" class="status-message"></div>
                 <div id="source-list" class="source-list">
