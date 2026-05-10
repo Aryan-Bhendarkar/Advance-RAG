@@ -82,9 +82,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 // Add to source list (append instead of replace)
                 const sourceItemHtml = `
-                    <div class="source-item">
+                    <div class="source-item" data-source="${file.name}">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-                        <span>${file.name}</span>
+                        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px;">${file.name}</span>
+                        <button class="remove-source-btn" style="margin-left: auto; background: none; border: none; color: #ef4444; cursor: pointer; font-size: 1rem; padding: 0 4px;">&times;</button>
                     </div>
                 `;
                 sourceList.innerHTML += sourceItemHtml;
@@ -142,9 +143,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (isFirstUpload) chatBox.innerHTML = '';
 
                     const sourceItemHtml = `
-                        <div class="source-item">
+                        <div class="source-item" data-source="${url}">
                             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-color)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-                            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px;">${url}</span>
+                            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px;">${url}</span>
+                            <button class="remove-source-btn" style="margin-left: auto; background: none; border: none; color: #ef4444; cursor: pointer; font-size: 1rem; padding: 0 4px;">&times;</button>
                         </div>
                     `;
                     sourceList.innerHTML += sourceItemHtml;
@@ -161,6 +163,46 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
+
+    // Source deletion functionality
+    sourceList.addEventListener('click', async (e) => {
+        if (e.target.classList.contains('remove-source-btn')) {
+            const item = e.target.closest('.source-item');
+            const sourceName = item.getAttribute('data-source');
+            if (!sourceName || !currentCollectionName) return;
+
+            // Remove from UI immediately
+            item.remove();
+
+            // If 0 left, reset the entire chat
+            if (sourceList.children.length === 0) {
+                currentCollectionName = null;
+                chatBox.innerHTML = `
+                    <div class="message system">
+                        <div class="message-content">
+                            Welcome to NotebookLM Clone! Please upload a PDF/CSV document or add a web link to start exploring.
+                        </div>
+                    </div>`;
+                chatInput.disabled = true;
+                sendBtn.disabled = true;
+                if(btnStudyGuide) btnStudyGuide.style.display = 'none';
+                suggestedQuestionsDiv.innerHTML = '';
+                setStatus('All sources removed. New chat started.', 'success');
+            } else {
+                addMessage(`Removed source: ${sourceName}`, 'system');
+            }
+
+            try {
+                await fetch('/api/delete-source', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ collectionName: currentCollectionName || 'deleted', sourceName })
+                });
+            } catch (error) {
+                console.error('Error deleting source:', error);
+            }
+        }
+    });
 
     // Chat functionality
     chatForm.addEventListener('submit', async (e) => {

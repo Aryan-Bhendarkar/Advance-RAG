@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
+import { QdrantClient } from "@qdrant/js-client-rest";
 
 import { PDFLoader } from "@langchain/community/document_loaders/fs/pdf";
 import { CSVLoader } from "@langchain/community/document_loaders/fs/csv";
@@ -59,6 +60,13 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
         }
 
         const docs = await loader.load();
+        
+        // Forcefully set the source metadata to the original filename so we can delete it later
+        const displaySource = req.file.originalname;
+        docs.forEach(d => {
+            if (!d.metadata) d.metadata = {};
+            d.metadata.source = displaySource;
+        });
 
         const textSplitter = new RecursiveCharacterTextSplitter({
             chunkSize: 1000,
@@ -122,6 +130,11 @@ app.post('/api/upload-url', async (req, res) => {
         const loader = new CheerioWebBaseLoader(url);
         const docs = await loader.load();
 
+        docs.forEach(d => {
+            if (!d.metadata) d.metadata = {};
+            d.metadata.source = url;
+        });
+
         const textSplitter = new RecursiveCharacterTextSplitter({
             chunkSize: 1000,
             chunkOverlap: 200,
@@ -166,6 +179,40 @@ app.post('/api/upload-url', async (req, res) => {
         res.json({ success: true, collectionName, suggestedQuestions, message: "URL successfully processed and indexed." });
     } catch (error) {
         console.error("Error during URL upload/indexing:", error);
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/delete-source', async (req, res) => {
+    try {
+        const { collectionName, sourceName } = req.body;
+        if (!collectionName || !sourceName) {
+            return res.status(400).json({ error: 'collectionName and sourceName are required' });
+        }
+
+        const client = new QdrantClient({ 
+            url: qdrantUrl, 
+            apiKey: process.env.QDRANT_API_KEY 
+        });
+
+        await client.delete(collectionName, {
+            wait: true,
+            filter: {
+                must: [
+                    {
+                        key: "metadata.source",
+                        match: {
+                            value: sourceName
+                        }
+                    }
+                ]
+            }
+        });
+        
+        console.log(`Deleted source ${sourceName} from collection ${collectionName}`);
+        res.json({ success: true });
+    } catch (error) {
+        console.error("Error deleting source:", error);
         res.status(500).json({ error: error.message });
     }
 });
