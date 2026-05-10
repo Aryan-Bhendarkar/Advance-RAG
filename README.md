@@ -83,5 +83,3 @@ A full-stack RAG (Retrieval-Augmented Generation) application inspired by Google
 5. **Delete Sources**: Click the red "X" next to any source in the sidebar to remove it from the knowledge base.
 6. **Generate Study Guide**: Click the "Generate Study Guide" button in the sidebar to get a full markdown summary of your uploads.
 
-## 🤝 Acknowledgments
-Built to satisfy the requirements for **Assignment 03 — Google NotebookLM RAG**.
