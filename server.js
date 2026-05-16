@@ -317,11 +317,10 @@ app.post('/api/chat', async (req, res) => {
 
         const contextText = finalChunks.map(chunk => `[Page ${chunk.metadata.loc?.pageNumber || 'Unknown'}]: ${chunk.pageContent}`).join('\n\n');
 
-        const systemPrompt = `You are an analytical AI Assistant, similar to Google NotebookLM.
-Your task is to answer the user's question using the provided document context. 
-You are encouraged to deeply analyze, synthesize, and interpret the context to deduce the answer, even if it is not explicitly stated word-for-word. 
-Break down the concepts logically based on what you read.
-However, if the context contains absolutely no relevant information to deduce an answer, state that you don't know. Do not guess using outside knowledge.
+        const systemPrompt = `You are a helpful AI Assistant, similar to Google NotebookLM.
+Your task is to answer the user's question based strictly on the provided document context.
+If the answer cannot be found in the context, you must state that you don't know and do not guess.
+Do not use your general knowledge to answer. Ground your answers in the context.
 Include references to page numbers if available.
 
 --- CONTEXT ---
