@@ -240,22 +240,88 @@ app.post('/api/chat', async (req, res) => {
 
         const vectorStore = await QdrantVectorStore.fromExistingCollection(embeddings, qdrantConfig);
 
-        const retriever = vectorStore.asRetriever({
-            k: 4
-        });
+        const retriever = vectorStore.asRetriever({ k: 4 });
         
-        const retrievedChunks = await retriever.invoke(query);
+        let loopCount = 0;
+        let finalChunks = [];
+        let irrelevantFeedback = "";
 
-        if (retrievedChunks.length === 0) {
-            return res.json({ answer: "I could not find any relevant information in the uploaded document to answer your question." });
+        // CORRECTIVE RAG LOOP
+        while (loopCount < 2 && finalChunks.length < 2) {
+            loopCount++;
+            console.log(`--- CRAG Loop ${loopCount} ---`);
+
+            // 1. Multiple Query Rewriting (SLM/LLM)
+            let rewritePrompt = `Optimize this user query for vector database retrieval. Fix typos and expand acronyms. Return ONLY a JSON array of 2 distinct, highly specific search strings.\n\nUser Query: "${query}"`;
+            if (irrelevantFeedback) {
+                 rewritePrompt += `\n\nPrevious searches returned irrelevant chunks discussing: "${irrelevantFeedback}". Adjust the search queries to specifically avoid this topic and approach from a completely different angle.`;
+            }
+
+            let queriesToSearch = [query];
+            try {
+                const rewriteResponse = await llm.invoke([new HumanMessage(rewritePrompt)]);
+                const text = rewriteResponse.content.replace(/```json/g, '').replace(/```/g, '').trim();
+                const rewrittenQueries = JSON.parse(text);
+                if (Array.isArray(rewrittenQueries)) {
+                    queriesToSearch = [...new Set([query, ...rewrittenQueries])];
+                }
+            } catch(e) {
+                console.error("Query rewrite parsing failed, falling back to original.", e);
+            }
+
+            console.log(`Queries to execute:`, queriesToSearch);
+
+            // 2. Improve Vector Search
+            let allRetrieved = [];
+            for (const q of queriesToSearch) {
+                const chunks = await retriever.invoke(q);
+                allRetrieved.push(...chunks);
+            }
+
+            // Deduplicate chunks by content
+            allRetrieved = [...new Map(allRetrieved.map(c => [c.pageContent, c])).values()];
+
+            // 3. LLM as Judge (Increase Chunk Quality)
+            const judgePromises = allRetrieved.map(async (chunk) => {
+                const judgePrompt = `Evaluate if the following document chunk contains ANY information, concepts, or context that could be helpful in deducing an answer to the query: "${query}". Respond with exactly "YES" or "NO".\n\nChunk: ${chunk.pageContent}`;
+                try {
+                    const judgeResponse = await llm.invoke([new HumanMessage(judgePrompt)]);
+                    return { chunk, isRelevant: judgeResponse.content.toUpperCase().includes('YES') };
+                } catch(e) {
+                    return { chunk, isRelevant: true }; // Fallback
+                }
+            });
+
+            const judged = await Promise.all(judgePromises);
+            const relevantChunks = judged.filter(j => j.isRelevant).map(j => j.chunk);
+            const irrelevantChunks = judged.filter(j => !j.isRelevant).map(j => j.chunk);
+
+            console.log(`Judged ${judged.length} chunks. Relevant: ${relevantChunks.length}. Irrelevant: ${irrelevantChunks.length}.`);
+
+            finalChunks.push(...relevantChunks);
+            finalChunks = [...new Map(finalChunks.map(c => [c.pageContent, c])).values()];
+
+            // 4. Feedback Loop for Corrective RAG
+            if (finalChunks.length < 2 && irrelevantChunks.length > 0) {
+                irrelevantFeedback = irrelevantChunks.slice(0, 2).map(c => c.pageContent.substring(0, 100)).join(" | ");
+                console.log("Not enough relevant chunks. Initiating CRAG feedback loop...");
+            }
         }
 
-        const contextText = retrievedChunks.map(chunk => `[Page ${chunk.metadata.loc?.pageNumber || 'Unknown'}]: ${chunk.pageContent}`).join('\n\n');
+        if (finalChunks.length === 0) {
+            return res.json({ answer: "After employing advanced multi-query rewriting and LLM-based chunk evaluation, I could not find any strictly relevant information in the uploaded documents to answer your question." });
+        }
 
-        const systemPrompt = `You are a helpful AI Assistant, similar to Google NotebookLM.
-Your task is to answer the user's question based strictly on the provided document context.
-If the answer cannot be found in the context, you must state that you don't know and do not guess.
-Do not use your general knowledge to answer. Ground your answers in the context.
+        // Limit to highest quality chunks
+        finalChunks = finalChunks.slice(0, 5);
+
+        const contextText = finalChunks.map(chunk => `[Page ${chunk.metadata.loc?.pageNumber || 'Unknown'}]: ${chunk.pageContent}`).join('\n\n');
+
+        const systemPrompt = `You are an analytical AI Assistant, similar to Google NotebookLM.
+Your task is to answer the user's question using the provided document context. 
+You are encouraged to deeply analyze, synthesize, and interpret the context to deduce the answer, even if it is not explicitly stated word-for-word. 
+Break down the concepts logically based on what you read.
+However, if the context contains absolutely no relevant information to deduce an answer, state that you don't know. Do not guess using outside knowledge.
 Include references to page numbers if available.
 
 --- CONTEXT ---
@@ -284,7 +350,7 @@ ${contextText}
         res.json({
             answer: response.content,
             suggestedQuestions: suggestedQuestions,
-            sources: retrievedChunks.map(chunk => ({
+            sources: finalChunks.map(chunk => ({
                 page: chunk.metadata.loc?.pageNumber,
                 content: chunk.pageContent
             }))
