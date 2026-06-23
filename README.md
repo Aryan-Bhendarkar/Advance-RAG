@@ -1,85 +1,66 @@
----
-title: NotebookLM Clone
-emoji: 📓
-colorFrom: indigo
-colorTo: purple
-sdk: docker
-pinned: false
----
+# Cortex Research Assistant (Advanced RAG)
 
-# 📓 Google NotebookLM Clone
+A full-stack Advanced RAG (Retrieval-Augmented Generation) application designed to serve as an intelligent research assistant. It allows users to synthesize information seamlessly from multiple sources, providing strict grounding and inline citations to prevent hallucinations.
 
-A full-stack RAG (Retrieval-Augmented Generation) application inspired by Google's NotebookLM. This application allows users to upload multiple documents, intelligently chunks and embeds the text into a vector database, and provides a conversational interface to ask questions. Every answer is strictly grounded in the provided documents and includes inline citations and source previews.
+![Cortex Research Assistant Screenshot](screenshot.png)
 
-## ✨ Features
+## 🌟 Overview
+Cortex Research Assistant allows users to upload documents (PDFs, CSVs) and provide web links to create a unified knowledge base. Using advanced natural language processing and retrieval techniques, users can converse with their data to extract insights, generate study guides, and cross-reference information.
 
-- **Multi-Format Support**: Upload `.pdf` files, `.csv` datasets, or directly paste **Web URLs** in the same session. The system aggregates all text into a single knowledge base so you can cross-reference information seamlessly.
-- **Selective Source Deletion**: Remove specific documents or links from your active session with a single click. If all sources are removed, the chat history automatically resets.
-- **Strict Grounding & Hallucination Prevention**: Powered by Cohere's `command-r-plus` model, answers are generated *strictly* using the uploaded context. If the answer isn't in the text, the AI will honestly say so.
-- **Smart Inline Citations**: AI responses include `[Page X]` tags that are automatically converted into beautiful UI pills. Hovering over a citation displays a native tooltip with the exact raw text snippet used by the AI.
-- **Source Preview Cards**: Every answer generates visually appealing "Source Cards" at the bottom of the message, showing exactly which pages or links were referenced along with a 3-line preview of the text.
-- **Dynamic Follow-Up Questions**: After every response, the AI dynamically suggests 3 logical follow-up questions tailored to the current conversation, displayed as clickable capsule buttons.
-- **Instant Study Guide Generator**: One-click generation of a comprehensive Briefing Document, including an Executive Summary, Key Concepts, and FAQs.
-- **Stunning UI/UX**: Built with a sleek, dark-mode glassmorphism design featuring Markdown parsing (`marked.js`) and syntax highlighting (`highlight.js`) for beautifully formatted code blocks.
+## 🚀 Advanced RAG Techniques Used
+This project incorporates several sophisticated Retrieval-Augmented Generation (RAG) methodologies to ensure high-quality, grounded responses:
+- **Intelligent Chunking & Embedding**: Documents and webpages are parsed and broken down into semantically meaningful chunks before being embedded using Cohere's `embed-english-v3.0`.
+- **Strict Grounding & Anti-Hallucination**: The system utilizes Cohere's `command-r-plus` model, forcing the LLM to generate answers *only* from the retrieved context. If information is absent, it politely declines to answer.
+- **Smart Inline Citations & Source Previews**: Responses are enriched with specific page/source tags. Hovering over these tags reveals the exact raw text snippet used, ensuring complete transparency and traceability.
+- **Dynamic Context Updates**: Users can add or remove sources dynamically. The vector database (Qdrant) updates the active context in real-time, allowing for flexible research sessions.
+- **Automated Follow-up Generation**: Post-response, the AI analyzes the current context to suggest logical follow-up questions, guiding the user deeper into their research.
 
-## 🛠️ Tech Stack
+## 🏗️ System Architecture
+The architecture is designed for modularity and performance:
+1. **Frontend Interface**: A responsive, vanilla HTML/CSS/JS application with a sleek glassmorphism UI, Markdown parsing (`marked.js`), and syntax highlighting (`highlight.js`).
+2. **Backend Orchestration**: A Node.js/Express.js backend coordinates the data flow.
+3. **Document Processing Pipeline**: Handles varied input formats (`pdf-parse` for PDFs, `d3-dsv` for CSVs, `cheerio` for web scraping).
+4. **Vector Store (Qdrant)**: Stores embeddings for fast, semantic similarity searches.
+5. **LLM Engine (Cohere)**: Handles both the vector embeddings and the final answer generation based on retrieved context.
 
-- **Frontend**: HTML5, CSS3, JavaScript (Vanilla)
-- **Backend**: Node.js, Express.js
-- **Orchestration**: LangChain (`@langchain/community`, `@langchain/cohere`, `@langchain/qdrant`, `@langchain/core`, `@langchain/textsplitters`)
-- **LLM / Embeddings**: Cohere (`embed-english-v3.0` for embeddings, `command-r-plus-08-2024` for chat/generation)
-- **Vector Database**: Qdrant (via Docker/Cloud)
-- **Document Processing**: `pdf-parse`, `d3-dsv`, `cheerio`, `multer`
+## 🛠️ Technology Stack
+- **Frontend**: HTML5, CSS3, Vanilla JavaScript
+- **Backend**: Python (FastAPI/LangChain) - newly refactored
+- **Orchestration**: LangChain ecosystem 
+- **LLM / Embeddings**: Cohere API
+- **Vector Database**: Qdrant (Dockerized)
 
-## 🚀 Getting Started
+## ⚙️ Getting Started
 
 ### Prerequisites
-- [Node.js](https://nodejs.org/) (v20 or higher - required for Web Crypto API)
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (for local Qdrant)
-- A free [Cohere API Key](https://cohere.com/)
+- Python 3.10+
+- Docker Desktop (for Qdrant)
+- Cohere API Key
 
-### Installation
-
+### Installation & Setup
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/AbhijeetPatil2005/Notebook_LLM_RAG.git
-   cd Notebook_LLM_RAG
+   git clone https://github.com/Aryan-Bhendarkar/Advance-RAG.git
+   cd Advance-RAG
    ```
-
-2. **Install dependencies:**
+2. **Install backend dependencies:**
    ```bash
-   npm install --legacy-peer-deps
+   cd backend
+   pip install -r requirements.txt
    ```
-
 3. **Set up Environment Variables:**
-   Create a `.env` file in the root directory and add your Cohere API key:
+   Create a `.env` file in the root directory:
    ```env
-   PORT=3000
    COHERE_API_KEY=your_cohere_api_key_here
    QDRANT_URL=http://localhost:6333
-   # Optional: QDRANT_API_KEY=your_cloud_key
    ```
-
 4. **Start Qdrant Vector Database:**
-   Ensure Docker is running, then spin up the Qdrant container:
    ```bash
    docker-compose up -d
    ```
-
 5. **Start the Application:**
    ```bash
-   node server.js
+   uvicorn main:app --reload
    ```
-
-6. **Open the App:**
-   Navigate to `http://localhost:3000` in your web browser.
-
-## 📖 How to Use
-
-1. **Upload Documents**: Drag and drop a PDF/CSV or paste a Web Link into the left sidebar. You can upload multiple sources consecutively.
-2. **Explore Suggestions**: Click on the auto-generated suggested questions to instantly start exploring your documents.
-3. **Chat**: Ask natural language questions in the chat box. 
-4. **View Sources**: Scroll to the bottom of any AI response to see the Source Cards, or hover over the purple pills to read the raw extracted text.
-5. **Delete Sources**: Click the red "X" next to any source in the sidebar to remove it from the knowledge base.
-6. **Generate Study Guide**: Click the "Generate Study Guide" button in the sidebar to get a full markdown summary of your uploads.
-
+6. **Access the App:**
+   Open `frontend/index.html` in your web browser.
