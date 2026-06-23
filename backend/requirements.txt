@@ -1,0 +1,15 @@
+fastapi
+uvicorn
+python-multipart
+langchain
+langchain-openai
+langchain-huggingface
+sentence-transformers
+langchain-qdrant
+qdrant-client
+langchain-community
+pypdf
+beautifulsoup4
+pydantic
+pydantic-settings
+python-dotenv
